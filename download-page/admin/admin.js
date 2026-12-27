@@ -9,9 +9,10 @@ const sb = window.supabase.createClient(url, key, {
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
-const TABS = ['overview', 'usage', 'profiles', 'answers', 'reports', 'avatars', 'reviews', 'terms', 'rewards', 'audit'];
+const TABS = ['overview', 'usage', 'profiles', 'answers', 'reports', 'avatars', 'reviews', 'community', 'news', 'nasheeds', 'terms', 'rewards', 'audit'];
 let tab = 'overview';
 let reviewStatus = 'pending';
+let postStatus = 'pending';
 let reportStatus = 'open';
 let avatarStatus = 'pending';
 
@@ -454,6 +455,217 @@ const views = {
           ),
         ),
         'Nothing here.',
+      ),
+    );
+  },
+
+  async community() {
+    const rows = await rpc('admin_community_posts', { p_status: postStatus });
+    const topics = ['prayer', 'fasting', 'patience', 'repentance', 'family', 'tahajjud', 'other'];
+    const card = (r) => {
+      const body = el('textarea', { rows: '5', cols: '60', maxlength: '600' });
+      body.value = r.body;
+      const topic = el(
+        'select',
+        {},
+        topics.map((t) => el('option', { value: t }, t)),
+      );
+      topic.value = r.topic;
+      const review = (status) => async (e) => {
+        e.target.disabled = true;
+        await rpc('admin_review_community_post', {
+          p_id: r.id,
+          p_status: status,
+          p_body: body.value,
+          p_topic: topic.value,
+        });
+        show();
+      };
+      return el(
+        'tr',
+        {},
+        el('td', { class: 'long' }, body),
+        el('td', {}, topic),
+        el(
+          'td',
+          {},
+          r.author || 'Anonymous',
+          r.flags.length ? el('div', { class: 'danger' }, 'Check: ' + r.flags.join(', ')) : null,
+          r.reports ? el('div', { class: 'danger' }, `Reported ${r.reports}x`) : null,
+        ),
+        el('td', {}, when(r.created_at)),
+        el(
+          'td',
+          {},
+          el('button', { class: 'primary', onclick: review('approved') }, postStatus === 'approved' ? 'Save' : 'Approve'),
+          ' ',
+          postStatus === 'rejected' ? null : el('button', { class: 'danger', onclick: review('rejected') }, 'Reject'),
+        ),
+      );
+    };
+    const filter = el(
+      'div',
+      { class: 'row' },
+      ['pending', 'approved', 'rejected'].map((s) =>
+        el(
+          'button',
+          {
+            class: s === postStatus ? 'primary' : '',
+            onclick: () => {
+              postStatus = s;
+              show();
+            },
+          },
+          s,
+        ),
+      ),
+    );
+    return el(
+      'div',
+      {},
+      el('p', { class: 'muted' }, 'Nothing is public until approved. You can fix typos or the topic before approving. Posts flagged ruling, crisis or judgment need a careful read.'),
+      filter,
+      table(['Post', 'Topic', 'Author', 'Sent', ''], rows.map(card), 'Nothing here.'),
+    );
+  },
+
+  async news() {
+    const rows = await rpc('admin_announcements');
+    const kind = el(
+      'select',
+      {},
+      ['news', 'update', 'leaderboard', 'social', 'downtime'].map((k) => el('option', { value: k }, k)),
+    );
+    const langs = ['en', 'es', 'ar', 'nl'];
+    const titles = Object.fromEntries(langs.map((l) => [l, el('input', { placeholder: `Title (${l})`, maxlength: '80' })]));
+    const bodies = Object.fromEntries(langs.map((l) => [l, el('textarea', { placeholder: `Text (${l})`, rows: '3', cols: '60', maxlength: '2000' })]));
+    const link = el('input', { placeholder: 'https:// link (optional)' });
+    const popup = el('input', { type: 'checkbox' });
+    const expires = el('input', { type: 'datetime-local' });
+    const texts = (fields) =>
+      Object.fromEntries(langs.map((l) => [l, fields[l].value.trim()]).filter(([, v]) => v));
+    const publish = async (e) => {
+      if (!titles.en.value.trim() || !bodies.en.value.trim()) return fail('English title and text are required.');
+      e.target.disabled = true;
+      await rpc('admin_add_announcement', {
+        p_kind: kind.value,
+        p_title: texts(titles),
+        p_body: texts(bodies),
+        p_link: link.value.trim() || null,
+        p_popup: popup.checked,
+        p_expires: expires.value ? new Date(expires.value).toISOString() : null,
+      });
+      show();
+    };
+    return el(
+      'div',
+      {},
+      el('p', { class: 'muted' }, 'Shown in the News centre of the app. With "Pop up", users see it once when they open the app. Empty languages show the English text.'),
+      el(
+        'div',
+        {},
+        el('p', {}, kind),
+        langs.map((l) => el('p', {}, titles[l], el('br'), bodies[l])),
+        el('p', {}, link),
+        el('p', {}, el('label', {}, popup, ' Pop up when the app opens')),
+        el('p', {}, 'Hide after: ', expires),
+        el('p', {}, el('button', { class: 'primary', onclick: publish }, 'Publish')),
+      ),
+      table(
+        ['Title', 'Kind', 'Pop up', 'Published', ''],
+        rows.map((r) =>
+          el(
+            'tr',
+            {},
+            el('td', { class: 'long' }, r.title.en),
+            el('td', {}, r.kind),
+            el('td', {}, r.popup ? 'yes' : ''),
+            el('td', {}, when(r.published_at)),
+            el(
+              'td',
+              {},
+              el(
+                'button',
+                {
+                  class: 'danger',
+                  onclick: async (e) => {
+                    e.target.disabled = true;
+                    await rpc('admin_delete_announcement', { p_id: r.id });
+                    show();
+                  },
+                },
+                'Delete',
+              ),
+            ),
+          ),
+        ),
+        'No announcements yet.',
+      ),
+    );
+  },
+
+  async nasheeds() {
+    const rows = await rpc('nasheeds_public');
+    const input = (placeholder) => el('input', { placeholder, size: '60' });
+    const title = input('Title');
+    const artist = input('Artist');
+    const playlist = input('Playlist (e.g. Nasheeds, Children)');
+    const url = input('https:// audio file (mp3)');
+    const license = input('Licence (e.g. CC BY 4.0, written permission)');
+    const source = input('https:// page that shows the licence');
+    const add = async (e) => {
+      const needed = [title, artist, url, license, source];
+      if (needed.some((f) => !f.value.trim())) return fail('Fill in everything but the playlist.');
+      e.target.disabled = true;
+      await rpc('admin_add_nasheed', {
+        p_title: title.value,
+        p_artist: artist.value,
+        p_playlist: playlist.value,
+        p_url: url.value,
+        p_license: license.value,
+        p_source: source.value,
+      });
+      show();
+    };
+    return el(
+      'div',
+      {},
+      el('p', { class: 'muted' }, 'Only add recordings we are allowed to play: a free licence that permits commercial use, or written permission from the owner. Not videos ripped from YouTube or other apps.'),
+      el(
+        'div',
+        {},
+        [title, artist, playlist, url, license, source].map((f) => el('p', {}, f)),
+        el('p', {}, el('button', { class: 'primary', onclick: add }, 'Add')),
+      ),
+      table(
+        ['Title', 'Artist', 'Playlist', 'Licence', ''],
+        rows.map((r) =>
+          el(
+            'tr',
+            {},
+            el('td', { class: 'long' }, r.title),
+            el('td', {}, r.artist),
+            el('td', {}, r.playlist),
+            el('td', {}, r.license),
+            el(
+              'td',
+              {},
+              el(
+                'button',
+                {
+                  class: 'danger',
+                  onclick: async (e) => {
+                    e.target.disabled = true;
+                    await rpc('admin_delete_nasheed', { p_id: r.id });
+                    show();
+                  },
+                },
+                'Delete',
+              ),
+            ),
+          ),
+        ),
+        'No nasheeds yet.',
       ),
     );
   },
