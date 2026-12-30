@@ -462,9 +462,15 @@ const views = {
   async community() {
     const rows = await rpc('admin_community_posts', { p_status: postStatus });
     const topics = ['prayer', 'fasting', 'patience', 'repentance', 'family', 'tahajjud', 'other'];
+    const maxLength = { dua: '400', advice: '600', story: '2000' };
     const card = (r) => {
-      const body = el('textarea', { rows: '5', cols: '60', maxlength: '600' });
+      const body = el('textarea', { rows: r.kind === 'story' ? '10' : '5', cols: '60', maxlength: maxLength[r.kind] ?? '600' });
       body.value = r.body;
+      const title = r.kind === 'story' ? el('input', { type: 'text', size: '60', maxlength: '80', 'aria-label': 'Title' }) : null;
+      if (title) title.value = r.title ?? '';
+      // Only stories are featured: the app shows them first, framed in gold.
+      const featured = r.kind === 'story' ? el('input', { type: 'checkbox' }) : null;
+      if (featured) featured.checked = r.featured;
       const topic = el(
         'select',
         {},
@@ -478,14 +484,17 @@ const views = {
           p_status: status,
           p_body: body.value,
           p_topic: topic.value,
+          ...(title ? { p_title: title.value, p_featured: featured.checked } : {}),
         });
         show();
       };
       return el(
         'tr',
         {},
-        el('td', { class: 'long' }, body),
-        el('td', {}, topic),
+        el('td', {}, r.kind, r.kind === 'dua' && r.ameens ? el('div', { class: 'muted' }, `${r.ameens} Ameen`) : null),
+        el('td', { class: 'long' }, title, body),
+        // Duas have no topic in the app.
+        el('td', {}, r.kind === 'dua' ? null : topic, featured ? el('label', {}, featured, ' Featured') : null),
         el(
           'td',
           {},
@@ -523,9 +532,9 @@ const views = {
     return el(
       'div',
       {},
-      el('p', { class: 'muted' }, 'Nothing is public until approved. You can fix typos or the topic before approving. Posts flagged ruling, crisis or judgment need a careful read.'),
+      el('p', { class: 'muted' }, 'Nothing is public until approved. You can fix typos or the topic before approving. Posts flagged ruling, crisis or judgment need a careful read. Reject anything with a full name, a private detail about someone else, or a person who may be in danger (they were already shown where to get help).'),
       filter,
-      table(['Post', 'Topic', 'Author', 'Sent', ''], rows.map(card), 'Nothing here.'),
+      table(['Kind', 'Post', 'Topic', 'Author', 'Sent', ''], rows.map(card), 'Nothing here.'),
     );
   },
 
