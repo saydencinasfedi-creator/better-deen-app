@@ -545,7 +545,7 @@ const views = {
       {},
       ['news', 'update', 'leaderboard', 'social', 'downtime'].map((k) => el('option', { value: k }, k)),
     );
-    const langs = ['en', 'es', 'ar', 'nl'];
+    const langs = ['en', 'es', 'ar', 'nl', 'fr'];
     const titles = Object.fromEntries(langs.map((l) => [l, el('input', { placeholder: `Title (${l})`, maxlength: '80' })]));
     const bodies = Object.fromEntries(langs.map((l) => [l, el('textarea', { placeholder: `Text (${l})`, rows: '3', cols: '60', maxlength: '2000' })]));
     const link = el('input', { placeholder: 'https:// link (optional)' });
