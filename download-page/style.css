@@ -76,6 +76,20 @@ h1, h2, h3, .plan .price { font-family: var(--font-display); font-weight: 400; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+/* Gold page scrollbar. Only with a mouse: phones keep their own thin overlay
+   bar. Chrome ignores ::-webkit-scrollbar when scrollbar-color is set, so the
+   standard property is only for browsers without the pseudo-element. */
+@media (hover: hover) and (pointer: fine) {
+  html::-webkit-scrollbar { width: 14px; }
+  html::-webkit-scrollbar-track { background: var(--surface-low); }
+  html::-webkit-scrollbar-thumb { background: var(--primary-container); border: 3px solid var(--surface-low); border-radius: 999px; }
+  html::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+  @supports not selector(::-webkit-scrollbar) {
+    html { scrollbar-color: var(--primary-container) var(--surface-low); }
+  }
+}
+
 body {
   margin: 0;
   background: var(--bg);
